@@ -13,3 +13,23 @@ def synthetic_demo():
     values[[32, 89, 249]] = np.nan
     return pd.DataFrame({"timestamp": pd.date_range("2025-01-01", periods=len(steps), freq="h"),
                          "value": values, "label": labels})
+
+
+def generate_readings(days, anomalies, seed):
+    steps = np.arange(days * 24)
+    if days < 1 or not 0 <= anomalies < len(steps):
+        raise ValueError("Нужен хотя бы один день, а число аномалий должно быть меньше числа показаний.")
+    rng = np.random.default_rng(seed)
+    daily = 2 + 0.65 * np.sin(2 * np.pi * (steps - 8) / 24)
+    values = np.maximum(0, daily + rng.normal(0, 0.12, len(steps)))
+    indices = rng.choice(len(steps), anomalies, replace=False)
+    spikes, drops = np.array_split(indices, 2)
+    values[spikes] = daily[spikes] + rng.uniform(2, 4, len(spikes))
+    values[drops] = rng.uniform(0.02, 0.2, len(drops))
+    labels = np.zeros(len(steps), dtype=int)
+    labels[indices] = 1
+    return pd.DataFrame({
+        "timestamp": pd.date_range("2025-01-01", periods=len(steps), freq="h"),
+        "value": values.round(3),
+        "label": labels,
+    })

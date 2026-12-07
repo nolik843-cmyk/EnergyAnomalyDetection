@@ -1,4 +1,5 @@
 from pathlib import Path
+from secrets import randbits
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -6,18 +7,19 @@ import streamlit as st
 from energy import METHODS, Config, analyze
 from energy.core import AVAILABLE_METHODS
 from energy.csvio import csv_bytes, read_csv
-from energy.demo import synthetic_demo
+from energy.demo import generate_readings, synthetic_demo
 
 ROOT = Path(__file__).resolve().parent
 REAL_CSV = ROOT / "data" / "uci235_excerpt.csv"
 SYNTHETIC = "Синтетический пример с размеченными аномалиями"
 REAL = "Реальные измерения UCI"
 UPLOAD = "Загрузить CSV"
+GENERATED = "Сгенерировать показания"
 
 st.set_page_config(page_title="Аномалии энергопотребления", layout="wide")
 st.title("Выявление аномалий потребления электроэнергии")
 
-sources = [SYNTHETIC, UPLOAD]
+sources = [SYNTHETIC, GENERATED, UPLOAD]
 if REAL_CSV.exists():
     sources.insert(0, REAL)
 source = st.radio("Источник данных", sources, horizontal=True)
@@ -34,6 +36,28 @@ try:
     elif source == REAL:
         frame = read_csv(REAL_CSV.read_bytes(), ",")
         st.caption("UCI №235, активная мощность в кВт, минутные измерения, без разметки.")
+    elif source == GENERATED:
+        with st.form("generate_readings"):
+            period_column, count_column, seed_column = st.columns(3)
+            days = period_column.number_input("Дни", 1, 90, 14)
+            anomalies = count_column.number_input("Число аномалий", 0, 100, 8,
+                                                  help="Число аномалий должно быть меньше числа показаний.")
+            seed = seed_column.number_input("Номер набора (seed)", 0, 2**32 - 1, 42)
+            generate = st.form_submit_button("Создать по номеру")
+            randomize = st.form_submit_button("Создать случайный набор")
+        if generate or randomize:
+            actual_seed = randbits(32) if randomize else seed
+            st.session_state.generated_readings = (
+                actual_seed, generate_readings(days, anomalies, actual_seed)
+            )
+            st.session_state.pop("analysis_result", None)
+        if "generated_readings" not in st.session_state:
+            st.stop()
+        actual_seed, frame = st.session_state.generated_readings
+        st.caption(f"Номер набора {actual_seed} · {len(frame)} показаний · "
+                   f"{int(frame['label'].sum())} внесённых аномалий.")
+        st.download_button("Скачать показания CSV", csv_bytes(frame),
+                           file_name=f"readings-{actual_seed}.csv", mime="text/csv")
     else:
         frame = synthetic_demo()
         st.caption("Искусственный ряд для демонстрации и проверки метрик.")
@@ -51,7 +75,7 @@ with st.form("analysis"):
     date_format = left.text_input("Формат даты (если требуется)", placeholder="%d.%m.%Y %H:%M")
     labels = [None, *columns]
     label = right.selectbox("Столбец разметки", labels,
-                            index=labels.index("label") if source == SYNTHETIC else 0,
+                            index=labels.index("label") if "label" in columns else 0,
                             format_func=lambda item: item or "Без разметки")
     meter = left.selectbox("Столбец прибора", labels, format_func=lambda item: item or "Один прибор")
     record = right.selectbox("Столбец ID записи", labels, format_func=lambda item: item or "Номер строки")

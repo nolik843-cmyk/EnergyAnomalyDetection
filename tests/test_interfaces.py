@@ -44,3 +44,21 @@ def test_streamlit_analysis_and_download_controls(source):
     result = ui.session_state["analysis_result"][1]
     assert len(result.comparison) == 4
     assert result.comparison["f1"].notna().all() == source.startswith("Синтетический")
+
+
+def test_streamlit_generate_labeled_csv_and_analyze():
+    ui = AppTest.from_file(str(ROOT / "app.py"), default_timeout=45).run()
+    ui.radio[0].set_value("Сгенерировать показания").run()
+    ui.number_input[0].set_value(3)
+    ui.number_input[1].set_value(5)
+    ui.button[0].click().run()
+    assert not ui.exception
+    seed, frame = ui.session_state["generated_readings"]
+    assert seed == 42
+    assert len(frame) == 72
+    assert frame["label"].sum() == 5
+    assert len(ui.get("download_button")) == 1
+    ui.button[2].click().run()
+    assert not ui.exception
+    _, result = ui.session_state["analysis_result"]
+    assert result.comparison["positives"].tolist() == [5, 5, 5]
