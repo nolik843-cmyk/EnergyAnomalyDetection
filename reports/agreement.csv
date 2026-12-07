@@ -1,10 +1,19 @@
 ﻿meter_id,first,second,shared,union,jaccard,experiment
 single,Isolation Forest,LOF,0,256,0.0,uci_real_baseline
 single,Isolation Forest,Z-score,46,200,0.23,uci_real_baseline
+single,Isolation Forest,Isolation Forest (EnergoCheck),128,1175,0.10893617021276596,uci_real_baseline
 single,LOF,Z-score,0,246,0.0,uci_real_baseline
+single,LOF,Isolation Forest (EnergoCheck),100,1203,0.0831255195344971,uci_real_baseline
+single,Z-score,Isolation Forest (EnergoCheck),118,1175,0.10042553191489362,uci_real_baseline
 single,Isolation Forest,LOF,4,10,0.4,synthetic_baseline
 single,Isolation Forest,Z-score,4,7,0.5714285714285714,synthetic_baseline
+single,Isolation Forest,Isolation Forest (EnergoCheck),7,23,0.30434782608695654,synthetic_baseline
 single,LOF,Z-score,4,7,0.5714285714285714,synthetic_baseline
+single,LOF,Isolation Forest (EnergoCheck),7,23,0.30434782608695654,synthetic_baseline
+single,Z-score,Isolation Forest (EnergoCheck),4,23,0.17391304347826086,synthetic_baseline
 single,Isolation Forest,LOF,11,13,0.8461538461538461,synthetic_variant
 single,Isolation Forest,Z-score,8,12,0.6666666666666666,synthetic_variant
+single,Isolation Forest,Isolation Forest (EnergoCheck),12,23,0.5217391304347826,synthetic_variant
 single,LOF,Z-score,7,13,0.5384615384615384,synthetic_variant
+single,LOF,Isolation Forest (EnergoCheck),12,23,0.5217391304347826,synthetic_variant
+single,Z-score,Isolation Forest (EnergoCheck),8,23,0.34782608695652173,synthetic_variant

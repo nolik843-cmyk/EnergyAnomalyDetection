@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from energy import METHODS, Config, analyze, prepare
+from energy.core import ENERGOCHECK_METHOD, _energocheck_features
 from energy.csvio import csv_bytes, read_csv
 from energy.demo import synthetic_demo
 
@@ -52,6 +53,23 @@ def test_partial_labels_and_meters_are_independent():
     assert result.comparison["f1"].isna().all()
     assert result.results.loc[result.results["meter_id"].eq("b"), "is_anomaly"].isna().all()
     assert set(result.comparison.loc[result.comparison["meter_id"].eq("b"), "status"]) == {"insufficient_data"}
+
+
+def test_energocheck_profile_and_automatic_threshold():
+    frame = pd.DataFrame({
+        "timestamp": pd.date_range("2025-01-29", periods=5, tz="UTC"),
+        "value": [0, 2, 4, 8, 16],
+    })
+    np.testing.assert_allclose(_energocheck_features(frame), [
+        [0, 0, 0, 0, 1, 29],
+        [2, 2, 0, 1, 1, 30],
+        [4, 2, 1, 2, 1, 31],
+        [8, 4, 1, 3.5, 2, 1],
+        [16, 8, 1, 7.5, 2, 2],
+    ])
+    result = analyze(frame, methods=[ENERGOCHECK_METHOD])
+    assert result.comparison.iloc[0]["parameters"]["contamination"] == "auto"
+    assert (result.results["is_anomaly"] == result.results["score"].gt(0.5)).all()
 
 
 @pytest.mark.parametrize("config", [{"neighbors": 1}, {"contamination": 0}, {"z_threshold": float("inf")}])

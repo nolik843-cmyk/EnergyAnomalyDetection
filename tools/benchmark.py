@@ -5,6 +5,7 @@ import json
 import pandas as pd
 
 from energy import Config, analyze
+from energy.core import AVAILABLE_METHODS
 from energy.csvio import read_csv
 from energy.demo import synthetic_demo
 
@@ -21,7 +22,7 @@ def main(output):
     ]
     comparisons, quality, agreement = [], [], []
     for name, frame, label, config in experiments:
-        result = analyze(frame, label=label, config=config)
+        result = analyze(frame, methods=AVAILABLE_METHODS, label=label, config=config)
         parameters = result.comparison["parameters"].map(
             lambda value: json.dumps(value, ensure_ascii=False, sort_keys=True))
         comparisons.extend(result.comparison.assign(experiment=name, parameters=parameters).to_dict("records"))

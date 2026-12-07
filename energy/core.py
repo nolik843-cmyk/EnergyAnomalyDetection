@@ -10,6 +10,8 @@ from sklearn.neighbors import LocalOutlierFactor
 from sklearn.preprocessing import StandardScaler
 
 METHODS = ("Isolation Forest", "LOF", "Z-score")
+ENERGOCHECK_METHOD = "Isolation Forest (EnergoCheck)"
+AVAILABLE_METHODS = (*METHODS, ENERGOCHECK_METHOD)
 
 
 @dataclass(frozen=True)
@@ -124,10 +126,22 @@ def _features(group, temporal):
                             np.sin(weekly), np.cos(weekly)))
 
 
+def _energocheck_features(group):
+    # EnergoCheck derives interval consumption from cumulative readings.
+    # The analysis input already contains interval values.
+    values = group["value"]
+    previous = values.shift()
+    absolute_change = values.diff().abs().fillna(0)
+    relative_change = absolute_change.div(previous.where(previous.ne(0))).fillna(0)
+    dates = group["timestamp"].dt
+    return np.column_stack((values, absolute_change, relative_change,
+                            values.rolling(4, min_periods=1).mean(), dates.month, dates.day))
+
+
 def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
             config=Config(), **options):
     methods = tuple(methods)
-    if not methods or len(set(methods)) != len(methods) or not set(methods) <= set(METHODS):
+    if not methods or len(set(methods)) != len(methods) or not set(methods) <= set(AVAILABLE_METHODS):
         raise ValueError("Выберите один или несколько разных известных алгоритмов.")
     cleaned, quality = prepare(frame, timestamp, value, **options)
     # Keep interpolated rows for the visual series, but fit and score observations only.
@@ -139,7 +153,7 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
         group = groups.get(meter_id, observed.iloc[:0])
         size = len(group)
         features = None
-        if size >= 5 and any(method != "Z-score" for method in methods):
+        if size >= 5 and ("Isolation Forest" in methods or "LOF" in methods):
             features = StandardScaler().fit_transform(_features(group, config.temporal))
         for method in methods:
             start = perf_counter()
@@ -151,6 +165,8 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
                 params = {"contamination": config.contamination, "neighbors": config.neighbors,
                           "effective_neighbors": min(config.neighbors, size - 1) if size >= 5 else None,
                           "temporal": config.temporal}
+            if method == ENERGOCHECK_METHOD:
+                params = {"contamination": "auto", "trees": 100, "random_state": 42}
             report = {"meter_id": meter_id, "algorithm": method, "observations": size,
                       "parameters": params, "status": "ok" if size >= 5 else "insufficient_data",
                       "anomalies": None, "anomaly_rate": None, "seconds": None,
@@ -171,6 +187,13 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
                     model = IsolationForest(n_estimators=config.trees, contamination=config.contamination,
                                             random_state=42, n_jobs=1).fit(features)
                     score = -model.score_samples(features)
+                    flags = score > -model.offset_
+                elif method == ENERGOCHECK_METHOD:
+                    profile = _energocheck_features(group)
+                    model = IsolationForest(n_estimators=params["trees"],
+                                            contamination=params["contamination"],
+                                            random_state=params["random_state"], n_jobs=1).fit(profile)
+                    score = -model.score_samples(profile)
                     flags = score > -model.offset_
                 else:
                     model = LocalOutlierFactor(n_neighbors=params["effective_neighbors"],

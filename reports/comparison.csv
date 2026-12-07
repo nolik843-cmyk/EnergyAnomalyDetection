@@ -1,10 +1,13 @@
 ﻿meter_id,algorithm,observations,parameters,status,anomalies,anomaly_rate,seconds,labeled,positives,precision,recall,f1,experiment
-single,Isolation Forest,6357,"{""contamination"": 0.02, ""random_state"": 42, ""temporal"": true, ""trees"": 100}",ok,128,0.02013528393896492,0.1734178001061082,0,0,,,,uci_real_baseline
-single,LOF,6357,"{""contamination"": 0.02, ""effective_neighbors"": 20, ""neighbors"": 20, ""temporal"": true}",ok,128,0.02013528393896492,0.09658290003426373,0,0,,,,uci_real_baseline
-single,Z-score,6357,"{""z_threshold"": 3.0}",ok,118,0.018562214881233285,0.0019040999468415976,0,0,,,,uci_real_baseline
-single,Isolation Forest,333,"{""contamination"": 0.02, ""random_state"": 42, ""temporal"": true, ""trees"": 100}",ok,7,0.021021021021021023,0.1113372000399977,333,8,1.0,0.875,0.9333333333333333,synthetic_baseline
-single,LOF,333,"{""contamination"": 0.02, ""effective_neighbors"": 20, ""neighbors"": 20, ""temporal"": true}",ok,7,0.021021021021021023,0.00442539993673563,333,8,0.5714285714285714,0.5,0.5333333333333333,synthetic_baseline
-single,Z-score,333,"{""z_threshold"": 3.0}",ok,4,0.012012012012012012,0.0014113998040556908,333,8,1.0,0.5,0.6666666666666666,synthetic_baseline
-single,Isolation Forest,333,"{""contamination"": 0.035, ""random_state"": 42, ""temporal"": true, ""trees"": 150}",ok,12,0.036036036036036036,0.1686699001584202,333,8,0.6666666666666666,1.0,0.8,synthetic_variant
-single,LOF,333,"{""contamination"": 0.035, ""effective_neighbors"": 35, ""neighbors"": 35, ""temporal"": true}",ok,12,0.036036036036036036,0.006058699917048216,333,8,0.5833333333333334,0.875,0.7,synthetic_variant
-single,Z-score,333,"{""z_threshold"": 2.5}",ok,8,0.024024024024024024,0.001487199915573001,333,8,1.0,1.0,1.0,synthetic_variant
+single,Isolation Forest,6357,"{""contamination"": 0.02, ""random_state"": 42, ""temporal"": true, ""trees"": 100}",ok,128,0.02013528393896492,0.1781800999888219,0,0,,,,uci_real_baseline
+single,LOF,6357,"{""contamination"": 0.02, ""effective_neighbors"": 20, ""neighbors"": 20, ""temporal"": true}",ok,128,0.02013528393896492,0.10443649999797344,0,0,,,,uci_real_baseline
+single,Z-score,6357,"{""z_threshold"": 3.0}",ok,118,0.018562214881233285,0.002644199994392693,0,0,,,,uci_real_baseline
+single,Isolation Forest (EnergoCheck),6357,"{""contamination"": ""auto"", ""random_state"": 42, ""trees"": 100}",ok,1175,0.18483561428346704,0.15870549995452166,0,0,,,,uci_real_baseline
+single,Isolation Forest,333,"{""contamination"": 0.02, ""random_state"": 42, ""temporal"": true, ""trees"": 100}",ok,7,0.021021021021021023,0.11696100002154708,333,8,1.0,0.875,0.9333333333333333,synthetic_baseline
+single,LOF,333,"{""contamination"": 0.02, ""effective_neighbors"": 20, ""neighbors"": 20, ""temporal"": true}",ok,7,0.021021021021021023,0.004421900026500225,333,8,0.5714285714285714,0.5,0.5333333333333333,synthetic_baseline
+single,Z-score,333,"{""z_threshold"": 3.0}",ok,4,0.012012012012012012,0.0014258000301197171,333,8,1.0,0.5,0.6666666666666666,synthetic_baseline
+single,Isolation Forest (EnergoCheck),333,"{""contamination"": ""auto"", ""random_state"": 42, ""trees"": 100}",ok,23,0.06906906906906907,0.10833640000782907,333,8,0.34782608695652173,1.0,0.5161290322580645,synthetic_baseline
+single,Isolation Forest,333,"{""contamination"": 0.035, ""random_state"": 42, ""temporal"": true, ""trees"": 150}",ok,12,0.036036036036036036,0.1744388000224717,333,8,0.6666666666666666,1.0,0.8,synthetic_variant
+single,LOF,333,"{""contamination"": 0.035, ""effective_neighbors"": 35, ""neighbors"": 35, ""temporal"": true}",ok,12,0.036036036036036036,0.005390799953602254,333,8,0.5833333333333334,0.875,0.7,synthetic_variant
+single,Z-score,333,"{""z_threshold"": 2.5}",ok,8,0.024024024024024024,0.0016457999590784311,333,8,1.0,1.0,1.0,synthetic_variant
+single,Isolation Forest (EnergoCheck),333,"{""contamination"": ""auto"", ""random_state"": 42, ""trees"": 100}",ok,23,0.06906906906906907,0.10745650000171736,333,8,0.34782608695652173,1.0,0.5161290322580645,synthetic_variant

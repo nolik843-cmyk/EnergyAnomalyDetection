@@ -4,6 +4,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from energy import METHODS, Config, analyze
+from energy.core import AVAILABLE_METHODS
 from energy.csvio import csv_bytes, read_csv
 from energy.demo import synthetic_demo
 
@@ -56,7 +57,7 @@ with st.form("analysis"):
     record = right.selectbox("Столбец ID записи", labels, format_func=lambda item: item or "Номер строки")
     missing = left.selectbox("Пропуски", ["Удалять", "Интерполировать одиночные пропуски"])
     temporal = right.checkbox("Временные признаки для Isolation Forest и LOF", value=True)
-    methods = st.multiselect("Алгоритмы", METHODS, default=METHODS)
+    methods = st.multiselect("Алгоритмы", AVAILABLE_METHODS, default=METHODS)
     a, b, c, d = st.columns(4)
     contamination = a.number_input("Доля аномалий", .001, .5, .02, step=.001, format="%.3f")
     neighbors = b.number_input("Соседи LOF", 2, 200, 20)

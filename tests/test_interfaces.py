@@ -5,6 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from api import app
+from energy.core import ENERGOCHECK_METHOD
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,6 +23,9 @@ def test_api_round_trip_and_validation():
     assert result["results"][9]["record_id"] == "9"
     assert result["results"][9]["meter_id"] == "meter-7"
     assert result["comparison"][0]["f1"] == 1
+    response = client.post(endpoint, json={"readings": readings, "methods": [ENERGOCHECK_METHOD]})
+    assert response.status_code == 200, response.text
+    assert response.json()["comparison"][0]["algorithm"] == ENERGOCHECK_METHOD
     assert client.post(endpoint, json={"readings": readings, "methods": []}).status_code == 422
     assert client.post(endpoint, json={"readings": []}).status_code == 422
 
@@ -30,11 +34,13 @@ def test_api_round_trip_and_validation():
 def test_streamlit_analysis_and_download_controls(source):
     ui = AppTest.from_file(str(ROOT / "app.py"), default_timeout=45).run()
     ui.radio[0].set_value(source).run()
+    methods = ui.multiselect[0]
+    methods.set_value([*methods.value, ENERGOCHECK_METHOD])
     ui.button[0].click().run()
     assert not ui.exception
     assert not ui.error
     assert len(ui.get("download_button")) == 2
     assert ui.session_state["analysis_result"][0] == source
     result = ui.session_state["analysis_result"][1]
-    assert len(result.comparison) == 3
+    assert len(result.comparison) == 4
     assert result.comparison["f1"].notna().all() == source.startswith("Синтетический")
