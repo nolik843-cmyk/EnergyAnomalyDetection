@@ -1,0 +1,4 @@
+﻿meter_id,input_rows,invalid_timestamp,invalid_value,duplicate_timestamp,imputed,retained,min,median,max,median_interval_seconds,experiment
+single,10080,0,3723,0,0,6357,0.104,0.402,6.096,60.0,uci_real_baseline
+single,336,0,3,0,0,333,0.03,2.010858773795344,6.4,3600.0,synthetic_baseline
+single,336,0,3,0,0,333,0.03,2.010858773795344,6.4,3600.0,synthetic_variant
