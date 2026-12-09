@@ -106,13 +106,15 @@ def prepare(frame, timestamp, value, *, label=None, meter=None, record=None,
     cleaned, quality = [], []
     for meter_id, group in data.groupby("meter_id", sort=False):
         valid = group.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable")
-        # Prefer a measured value when duplicate timestamps include missing values.
+        # При совпадении времени отдаём предпочтение измеренному значению
+        # вместо записи с пропущенным показанием.
         valid = valid.assign(_missing=valid["value"].isna()).sort_values(
             ["timestamp", "_missing"], kind="stable")
         series = valid.drop_duplicates("timestamp").drop(columns="_missing").copy()
         original_missing = series["value"].isna()
         if missing == "interpolate":
-            # Only fill isolated gaps bounded by measurements at regular intervals.
+            # Заполняем только одиночные пропуски между измерениями,
+            # сделанными через одинаковые интервалы времени.
             intervals = series["timestamp"].diff()
             step = intervals.median()
             isolated = (original_missing & intervals.eq(step) & intervals.shift(-1).eq(step)
@@ -286,7 +288,8 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
                               seconds=perf_counter() - start)
                 if "label" in group:
                     # Известные метки используются после работы алгоритма только
-                    # для проверки качества: Precision, Recall и F1.
+                    # для проверки качества: точность (Precision), полнота (Recall)
+                    # и гармоническое среднее этих показателей (F1).
                     known = group["label"].notna().to_numpy()
                     truth = group.loc[known, "label"].to_numpy(dtype=int)
                     report.update(labeled=len(truth), positives=int(truth.sum()))
