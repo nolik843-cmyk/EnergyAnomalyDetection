@@ -16,17 +16,21 @@ def synthetic_demo():
 
 
 def generate_readings(days, anomalies, seed):
+    # Генератор контрольных данных для проверки алгоритмов.
     steps = np.arange(days * 24)
     if days < 1 or not 0 <= anomalies < len(steps):
         raise ValueError("Нужен хотя бы один день, а число аномалий должно быть меньше числа показаний.")
     rng = np.random.default_rng(seed)
+    # Обычное потребление: суточный профиль и случайный шум.
     daily = 2 + 0.65 * np.sin(2 * np.pi * (steps - 8) / 24)
     values = np.maximum(0, daily + rng.normal(0, 0.12, len(steps)))
     indices = rng.choice(len(steps), anomalies, replace=False)
+    # В случайные моменты добавляем всплески и резкие провалы потребления.
     spikes, drops = np.array_split(indices, 2)
     values[spikes] = daily[spikes] + rng.uniform(2, 4, len(spikes))
     values[drops] = rng.uniform(0.02, 0.2, len(drops))
     labels = np.zeros(len(steps), dtype=int)
+    # Истинные метки для вычисления метрик после обнаружения аномалий.
     labels[indices] = 1
     return pd.DataFrame({
         "timestamp": pd.date_range("2025-01-01", periods=len(steps), freq="h"),

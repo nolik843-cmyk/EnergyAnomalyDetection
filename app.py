@@ -93,6 +93,7 @@ if submitted:
     st.session_state.pop("analysis_result", None)
     try:
         with st.spinner("Выполняется анализ"):
+            # Нажатие кнопки запускает обучение и обнаружение в energy/core.py.
             result = analyze(frame, timestamp, value, methods=methods,
                              config=Config(contamination, neighbors, trees, z_threshold, temporal),
                              label=label, meter=meter, record=record, decimal=decimal,

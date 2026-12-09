@@ -44,6 +44,8 @@ class Analysis:
 
 def prepare(frame, timestamp, value, *, label=None, meter=None, record=None,
             missing="drop", date_format=None, decimal="."):
+    # Предобработка: проверяем входные столбцы, приводим дату и потребление
+    # к нужным типам, устраняем некорректные значения и дубликаты по прибору.
     columns = [column for column in (timestamp, value, label, meter, record)
                if column is not None]
     if len(set(columns)) != len(columns) or not set(columns).issubset(frame.columns):
@@ -112,13 +114,16 @@ def prepare(frame, timestamp, value, *, label=None, meter=None, record=None,
 
 
 def _features(group, temporal):
+    # Формирование признаков для Isolation Forest и LOF.
+    # Без временных признаков модель получает только величину потребления.
     values = group["value"].to_numpy()
     if not temporal:
         return values.reshape(-1, 1)
     spacing = group["timestamp"].diff()
     regular = spacing.eq(spacing.median())
     delta = group["value"].diff().where(regular, 0).to_numpy()
-    # Hour of day and day of week are cyclic, including across midnight.
+    # Кодируем время суток и день недели через sin/cos, чтобы соседние
+    # значения оставались близкими на границе суток и недели.
     time = group["timestamp"].dt
     daily = 2 * np.pi * (time.hour + time.minute / 60 + time.second / 3600) / 24
     weekly = 2 * np.pi * time.dayofweek / 7
@@ -127,8 +132,10 @@ def _features(group, temporal):
 
 
 def _energocheck_features(group):
-    # EnergoCheck derives interval consumption from cumulative readings.
-    # The analysis input already contains interval values.
+    # Признаки варианта Isolation Forest из EnergoCheck.
+    # На вход здесь уже поступает интервальное потребление.
+    # Используем абсолютное и относительное изменения, среднее текущего
+    # и трёх предыдущих значений, месяц и день месяца.
     values = group["value"]
     previous = values.shift()
     absolute_change = values.diff().abs().fillna(0)
@@ -140,20 +147,27 @@ def _energocheck_features(group):
 
 def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
             config=Config(), **options):
+    # Основная функция системы: подготовка данных, обучение и применение
+    # выбранных алгоритмов, расчёт метрик и формирование результатов.
     methods = tuple(methods)
     if not methods or len(set(methods)) != len(methods) or not set(methods) <= set(AVAILABLE_METHODS):
         raise ValueError("Выберите один или несколько разных известных алгоритмов.")
     cleaned, quality = prepare(frame, timestamp, value, **options)
-    # Keep interpolated rows for the visual series, but fit and score observations only.
+    # Восстановленные значения сохраняем для графика. В обучении и оценке
+    # участвуют только измеренные значения без интерполяции.
     observed = cleaned.loc[~cleaned["imputed"]]
     groups = {key: group for key, group in observed.groupby("meter_id", sort=False)}
     date = pd.Timestamp.now(tz="UTC")
     outputs, reports = [], []
     for meter_id in quality["meter_id"]:
+        # Для каждого счётчика обучаем модели отдельно и требуем минимум
+        # пять наблюдений. Это учитывает индивидуальный профиль потребления.
         group = groups.get(meter_id, observed.iloc[:0])
         size = len(group)
         features = None
         if size >= 5 and ("Isolation Forest" in methods or "LOF" in methods):
+            # Стандартизация признаков: вычисляем среднее и масштаб каждого
+            # признака, затем приводим его к сопоставимому масштабу.
             features = StandardScaler().fit_transform(_features(group, config.temporal))
         for method in methods:
             start = perf_counter()
@@ -178,33 +192,60 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
             out["is_anomaly"] = pd.Series(pd.NA, index=group.index, dtype="boolean")
             out["score"] = np.nan
             if size >= 5:
+                # Здесь реализованы четыре варианта анализа аномалий.
+                # Модели обучаются без меток на текущей истории ряда.
                 values = group["value"].to_numpy()
                 if method == "Z-score":
+                    # 1. Z-score — статистический способ обнаружения выбросов.
+                    # fit_transform вычисляет среднее и стандартное отклонение
+                    # ряда и преобразует значения по формуле z = (x - mean) / std.
+                    # Абсолютное значение z измеряет отклонение в обе стороны.
                     scaled = StandardScaler().fit_transform(values.reshape(-1, 1))
                     score = np.abs(scaled.ravel())
+                    # Аномалия, если |z| строго больше выбранного порога.
                     flags = score > config.z_threshold
                 elif method == "Isolation Forest":
+                    # 2. Isolation Forest — ансамбль случайных деревьев.
+                    # Выбросы обычно изолируются меньшим числом разбиений.
+                    # ОБУЧЕНИЕ МОДЕЛИ: fit строит деревья на матрице признаков.
                     model = IsolationForest(n_estimators=config.trees, contamination=config.contamination,
                                             random_state=42, n_jobs=1).fit(features)
+                    # ПРИМЕНЕНИЕ МОДЕЛИ: score_samples даёт оценку каждой точки.
+                    # Меняем знак, чтобы большее число означало большую аномальность.
                     score = -model.score_samples(features)
+                    # offset_ задаёт порог с учётом contamination (ожидаемой доли выбросов).
                     flags = score > -model.offset_
                 elif method == ENERGOCHECK_METHOD:
+                    # 3. Isolation Forest (EnergoCheck) — вариант того же алгоритма
+                    # с другим набором признаков и автоматическим порогом.
                     profile = _energocheck_features(group)
+                    # ОБУЧЕНИЕ МОДЕЛИ: 100 деревьев и contamination="auto".
                     model = IsolationForest(n_estimators=params["trees"],
                                             contamination=params["contamination"],
                                             random_state=params["random_state"], n_jobs=1).fit(profile)
+                    # ПРИМЕНЕНИЕ МОДЕЛИ: оценка подозрительности и сравнение с порогом.
                     score = -model.score_samples(profile)
                     flags = score > -model.offset_
                 else:
+                    # 4. LOF (Local Outlier Factor) сравнивает локальную плотность
+                    # наблюдения с плотностью его ближайших соседей.
+                    # Точка в менее плотной области может быть выбросом.
                     model = LocalOutlierFactor(n_neighbors=params["effective_neighbors"],
                                                contamination=config.contamination, n_jobs=1)
+                    # ОБУЧЕНИЕ И ПРИМЕНЕНИЕ: fit_predict строит модель соседей
+                    # и возвращает -1 для выбросов, 1 для обычных наблюдений.
                     flags = model.fit_predict(features) == -1
+                    # Положительная оценка LOF: большее значение означает меньшую
+                    # локальную плотность относительно соседей.
                     score = -model.negative_outlier_factor_
+                # Сохраняем флаги, оценки и время выполнения в отчёты.
                 out["is_anomaly"] = pd.array(flags, dtype="boolean")
                 out["score"] = score
                 report.update(anomalies=int(flags.sum()), anomaly_rate=float(flags.mean()),
                               seconds=perf_counter() - start)
                 if "label" in group:
+                    # Известные метки используются после работы алгоритма только
+                    # для проверки качества: Precision, Recall и F1.
                     known = group["label"].notna().to_numpy()
                     truth = group.loc[known, "label"].to_numpy(dtype=int)
                     report.update(labeled=len(truth), positives=int(truth.sum()))
@@ -216,6 +257,8 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
             reports.append(report)
     results = pd.concat(outputs, ignore_index=True)
     agreement = []
+    # Сравниваем наборы найденных аномалий попарно через коэффициент Жаккара:
+    # размер пересечения наборов делим на размер их объединения.
     for meter_id, group in results.loc[results["status"].eq("ok")].groupby("meter_id"):
         positives = {method: set(rows.loc[rows["is_anomaly"], "record_id"])
                      for method, rows in group.groupby("algorithm")}

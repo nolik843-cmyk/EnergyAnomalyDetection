@@ -34,6 +34,7 @@ def analyze_readings(request: Request):
         config = Config(request.contamination, request.neighbors, request.trees,
                         request.z_threshold, request.temporal)
         frame = pd.DataFrame([reading.model_dump() for reading in request.readings])
+        # API использует ту же реализацию обучения и обнаружения, что и Streamlit.
         result = analyze(frame, methods=request.methods, config=config,
                          meter="meter_id", record="record_id", label="label")
     except ValueError as exc:
