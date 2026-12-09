@@ -9,6 +9,24 @@ from sklearn.metrics import precision_recall_fscore_support
 from sklearn.neighbors import LocalOutlierFactor
 from sklearn.preprocessing import StandardScaler
 
+# МЕТОДЫ ВЫЯВЛЕНИЯ АНОМАЛИЙ
+#
+# Isolation Forest (изолирующий лес) — ищет точки, которые легче остальных
+# отделить случайными разбиениями. Учитывает несколько признаков одновременно.
+#
+# LOF (локальный фактор выброса) — ищет измерения, расположенные в областях
+# меньшей плотности по сравнению с их ближайшими соседями.
+#
+# Z-score (стандартизованное отклонение) — выявляет слишком большие и слишком
+# маленькие значения потребления относительно среднего значения ряда.
+#
+# Isolation Forest (EnergoCheck) — изолирующий лес с признаками основного
+# проекта: изменениями потребления, скользящим средним и календарными признаками.
+# В отличие от базового леса, применяет автоматический порог аномальности.
+#
+# Алгоритмы обучаются на истории каждого прибора; известные метки аномалий
+# нужны только для оценки качества. Одна и та же история используется
+# для обучения и обнаружения, поэтому метрики характеризуют этот набор данных.
 METHODS = ("Isolation Forest", "LOF", "Z-score")
 ENERGOCHECK_METHOD = "Isolation Forest (EnergoCheck)"
 AVAILABLE_METHODS = (*METHODS, ENERGOCHECK_METHOD)
@@ -16,6 +34,12 @@ AVAILABLE_METHODS = (*METHODS, ENERGOCHECK_METHOD)
 
 @dataclass(frozen=True)
 class Config:
+    # Настройки методов:
+    # contamination — ожидаемая доля аномалий для базового леса и LOF.
+    # neighbors — число соседей, по которым LOF оценивает локальную плотность.
+    # trees — количество деревьев в базовом изолирующем лесу.
+    # z_threshold — допустимое отклонение от среднего в стандартных отклонениях.
+    # temporal — учитывать ли признаки времени в базовом лесу и LOF.
     contamination: float = 0.02
     neighbors: int = 20
     trees: int = 100
@@ -196,17 +220,25 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
                 # Модели обучаются без меток на текущей истории ряда.
                 values = group["value"].to_numpy()
                 if method == "Z-score":
-                    # 1. Z-score — статистический способ обнаружения выбросов.
+                    # 1. Z-score — метод стандартизованного отклонения.
+                    # Пример: если среднее потребление равно 2 кВт, а стандартное
+                    # отклонение 0,5 кВт, то для 4 кВт оценка равна |4 - 2| / 0,5 = 4.
+                    # При пороге 3 такое измерение будет признано аномальным.
                     # fit_transform вычисляет среднее и стандартное отклонение
                     # ряда и преобразует значения по формуле z = (x - mean) / std.
                     # Абсолютное значение z измеряет отклонение в обе стороны.
+                    # Метод прост и быстр, но не учитывает время и соседние значения.
                     scaled = StandardScaler().fit_transform(values.reshape(-1, 1))
                     score = np.abs(scaled.ravel())
                     # Аномалия, если |z| строго больше выбранного порога.
                     flags = score > config.z_threshold
                 elif method == "Isolation Forest":
-                    # 2. Isolation Forest — ансамбль случайных деревьев.
+                    # 2. Isolation Forest — метод изолирующего леса.
+                    # В каждом дереве случайно выбираются признак и точка разбиения.
+                    # Так измерения делятся на группы до отделения отдельных точек.
                     # Выбросы обычно изолируются меньшим числом разбиений.
+                    # Например, необычный скачок ночью может выделяться сразу по
+                    # нескольким признакам: потреблению, изменению и времени суток.
                     # ОБУЧЕНИЕ МОДЕЛИ: fit строит деревья на матрице признаков.
                     model = IsolationForest(n_estimators=config.trees, contamination=config.contamination,
                                             random_state=42, n_jobs=1).fit(features)
@@ -218,6 +250,10 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
                 elif method == ENERGOCHECK_METHOD:
                     # 3. Isolation Forest (EnergoCheck) — вариант того же алгоритма
                     # с другим набором признаков и автоматическим порогом.
+                    # Учитывает типичный уровень последних четырёх наблюдений,
+                    # величину и относительный размер изменения потребления.
+                    # Это позволяет учитывать, насколько показание отличается
+                    # от недавней истории конкретного прибора.
                     profile = _energocheck_features(group)
                     # ОБУЧЕНИЕ МОДЕЛИ: 100 деревьев и contamination="auto".
                     model = IsolationForest(n_estimators=params["trees"],
@@ -227,9 +263,14 @@ def analyze(frame, timestamp="timestamp", value="value", *, methods=METHODS,
                     score = -model.score_samples(profile)
                     flags = score > -model.offset_
                 else:
-                    # 4. LOF (Local Outlier Factor) сравнивает локальную плотность
+                    # 4. LOF — метод локального фактора выброса.
+                    # Local Outlier Factor сравнивает локальную плотность
                     # наблюдения с плотностью его ближайших соседей.
                     # Точка в менее плотной области может быть выбросом.
+                    # Оценка примерно равна 1 у точек с плотностью как у соседей.
+                    # Чем меньше плотность точки относительно соседей, тем выше LOF.
+                    # Например, метод может выделить нетипичное измерение среди
+                    # похожих по величине потребления и времени суток наблюдений.
                     model = LocalOutlierFactor(n_neighbors=params["effective_neighbors"],
                                                contamination=config.contamination, n_jobs=1)
                     # ОБУЧЕНИЕ И ПРИМЕНЕНИЕ: fit_predict строит модель соседей
